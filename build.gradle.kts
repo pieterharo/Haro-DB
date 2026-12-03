@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.app"
-version = "1.0.0"
+version = "0.0.1"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21
@@ -60,7 +60,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "HaroDB"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.0" // jpackage requires MAJOR > 0
             description = "Native Desktop Database Client with Cross-Connection Copy & SSH Tunneling"
             vendor = "HaroDB"
 
