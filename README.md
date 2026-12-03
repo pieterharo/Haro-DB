@@ -37,19 +37,18 @@ A native desktop database client built with **Kotlin**, **JetBrains Compose Mult
 
 ### Prerequisites
 
-- JDK 21+ (tested with JDK 24; Gradle Wrapper is included).
+- **JDK 21+** (targets JVM 21; Gradle Wrapper is included).
+- If you have multiple JDK versions installed, make sure `JAVA_HOME` points to your JDK 21+ installation before running Gradle commands (for example, in PowerShell: `$env:JAVA_HOME = "<path-to-your-jdk-21+>"` or in bash: `export JAVA_HOME="<path-to-your-jdk-21+>"`).
 
-### Run the Application (Windows PowerShell)
+### Run the Application
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
 .\gradlew.bat run
 ```
 
 ### Run Unit Tests
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
 .\gradlew.bat test
 ```
 
@@ -57,14 +56,12 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
 
 - **Portable app bundle (`HaroDB.exe` + bundled JRE):**
   ```powershell
-  $env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
   .\gradlew.bat createDistributable
   ```
   Output: `build/compose/binaries/main/app/HaroDB/`
 
 - **Windows installer (requires WiX Toolset):**
   ```powershell
-  $env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
   .\gradlew.bat packageExe
   ```
 
