@@ -56,11 +56,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.app.db.DbObjectDdl
 import com.app.db.TableInfo
 import com.app.storage.ConnectionProfile
@@ -83,6 +89,7 @@ fun SidebarTree(
     onConnect: (ConnectionProfile) -> Unit,
     onDisconnect: (ConnectionProfile) -> Unit,
     onEditProfile: (ConnectionProfile) -> Unit,
+    onDuplicateProfile: (ConnectionProfile) -> Unit,
     onDeleteProfile: (ConnectionProfile) -> Unit,
     onUpdateVisibleDatabases: (ConnectionProfile, List<String>) -> Unit,
     onExpandDatabase: (ConnectionProfile, String, Boolean) -> Unit,
@@ -183,23 +190,37 @@ fun SidebarTree(
                     val isExpanded = if (query.isNotEmpty()) true else (expandedProfiles[profile.id] ?: isConnected)
                     val node = nodesByProfile[profile.id]
 
+                    var contextMenuOpen by remember(profile.id) { mutableStateOf(false) }
+
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Profile Row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isConnected) AppColors.Primary.copy(alpha = 0.06f) else Color.Transparent)
-                                .clickable {
-                                    if (!isConnected) {
-                                        onConnect(profile)
-                                        expandedProfiles[profile.id] = true
-                                    } else {
-                                        expandedProfiles[profile.id] = !isExpanded
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isConnected) AppColors.Primary.copy(alpha = 0.06f) else Color.Transparent)
+                                    .pointerInput(profile.id) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                                    event.changes.forEach { it.consume() }
+                                                    contextMenuOpen = true
+                                                }
+                                            }
+                                        }
                                     }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                                    .clickable {
+                                        if (!isConnected) {
+                                            onConnect(profile)
+                                            expandedProfiles[profile.id] = true
+                                        } else {
+                                            expandedProfiles[profile.id] = !isExpanded
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             Box(
                                 modifier = Modifier
                                     .size(9.dp)
@@ -294,6 +315,55 @@ fun SidebarTree(
                                     }
                                 }
                             }
+                        }
+
+                        if (contextMenuOpen) {
+                            Popup(
+                                alignment = Alignment.TopStart,
+                                offset = IntOffset(24, 36),
+                                onDismissRequest = { contextMenuOpen = false },
+                                properties = PopupProperties(focusable = true)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(185.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(AppColors.Surface)
+                                        .border(1.dp, AppColors.Border, RoundedCornerShape(6.dp))
+                                        .padding(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    ProfileMenuOption(if (isConnected) "Disconnect" else "Connect") {
+                                        contextMenuOpen = false
+                                        if (isConnected) onDisconnect(profile) else {
+                                            onConnect(profile)
+                                            expandedProfiles[profile.id] = true
+                                        }
+                                    }
+                                    if (isConnected) {
+                                        ProfileMenuOption("New SQL Query") {
+                                            contextMenuOpen = false
+                                            onOpenQueryTab(profile, profile.defaultDatabase.ifBlank { null }, "SELECT 1;")
+                                        }
+                                    }
+                                    ProfileMenuOption("Edit Connection") {
+                                        contextMenuOpen = false
+                                        onEditProfile(profile)
+                                    }
+                                    ProfileMenuOption("Duplicate Connection") {
+                                        contextMenuOpen = false
+                                        onDuplicateProfile(profile)
+                                    }
+                                    if (!isConnected) {
+                                        HorizontalDivider(color = AppColors.Border)
+                                        ProfileMenuOption("Delete Connection", textColor = AppColors.Danger) {
+                                            contextMenuOpen = false
+                                            pendingDelete = profile
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         }
 
                         if (node?.error != null) {
@@ -566,5 +636,22 @@ private fun DatabaseFilterDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileMenuOption(
+    label: String,
+    textColor: Color = AppColors.TextPrimary,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(text = label, fontSize = 12.sp, color = textColor)
     }
 }

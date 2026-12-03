@@ -297,6 +297,14 @@ fun App(
                             editingProfile = p
                             showConnectionDialog = true
                         },
+                        onDuplicateProfile = { p ->
+                            val duplicate = p.copy(
+                                id = java.util.UUID.randomUUID().toString(),
+                                name = "${p.name} (Copy)"
+                            )
+                            profileRepository.save(duplicate)
+                            profiles = profileRepository.getAll()
+                        },
                         onDeleteProfile = { p ->
                             profileRepository.delete(p.id)
                             profiles = profileRepository.getAll()
