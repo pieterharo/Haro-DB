@@ -15,7 +15,7 @@ enum class DbEngine(
         val dbSegment = database.trim().takeIf { it.isNotEmpty() }?.let { "/$it" } ?: "/"
         return when (this) {
             MYSQL -> "jdbc:mysql://$host:$port$dbSegment?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&zeroDateTimeBehavior=CONVERT_TO_NULL&connectTimeout=10000"
-            MARIADB -> "jdbc:mariadb://$host:$port$dbSegment?connectTimeout=10000"
+            MARIADB -> "jdbc:mariadb://$host:$port$dbSegment?connectTimeout=15000&tcpKeepAlive=true"
             POSTGRESQL -> "jdbc:postgresql://$host:$port$dbSegment?connectTimeout=10"
         }
     }

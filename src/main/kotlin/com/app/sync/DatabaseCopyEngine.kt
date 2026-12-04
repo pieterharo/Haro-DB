@@ -66,6 +66,16 @@ class DatabaseCopyEngine(
             srcConn = DriverManager.getConnection(srcUrl, config.sourceProfile.username, config.sourceProfile.password)
             tgtConn = DriverManager.getConnection(tgtUrl, config.targetProfile.username, config.targetProfile.password)
 
+            // Configure Source session timeouts for long-running streaming reads
+            if (isMySqlFamily(config.sourceProfile.engine)) {
+                runCatching {
+                    srcConn.createStatement().use { stmt ->
+                        stmt.execute("SET SESSION net_write_timeout = 3600")
+                        stmt.execute("SET SESSION net_read_timeout = 3600")
+                    }
+                }
+            }
+
             // Configure Target session for fast batch writes
             tgtConn.autoCommit = false
             if (isMySqlFamily(config.targetProfile.engine)) {
@@ -314,12 +324,13 @@ class DatabaseCopyEngine(
             throw ce
         } catch (t: Throwable) {
             runCatching { tgtConn?.rollback() }
+            val causeMsg = t.cause?.message?.takeIf { it.isNotBlank() && it != t.message }?.let { " (cause: $it)" }.orEmpty()
             emit(
                 CopyProgress(
                     totalTables = config.selectedTables.size,
                     phase = CopyPhase.FAILED,
                     elapsedMs = elapsed(),
-                    logMessage = "Copy failed: ${t.message ?: t::class.simpleName}"
+                    logMessage = "Copy failed: ${t.message ?: t::class.simpleName}$causeMsg"
                 )
             )
         } finally {
