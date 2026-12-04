@@ -165,8 +165,8 @@ class DatabaseCopyEngine(
                     val selectSql = "SELECT $selectProjection FROM ${quoteId(config.sourceProfile.engine, tableName)}"
                     srcConn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY).use { selectStmt ->
                         selectStmt.fetchSize = when (config.sourceProfile.engine) {
-                            DbEngine.MYSQL, DbEngine.MARIADB -> Integer.MIN_VALUE
-                            DbEngine.POSTGRESQL -> 1000
+                            DbEngine.MYSQL -> Integer.MIN_VALUE
+                            DbEngine.MARIADB, DbEngine.POSTGRESQL -> 1000
                         }
 
                         selectStmt.executeQuery(selectSql).use { rs ->
