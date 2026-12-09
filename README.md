@@ -5,20 +5,21 @@ A native desktop database client built with **Kotlin**, **JetBrains Compose Mult
 ## Features
 
 - **Connection & Security**
+
   - Supports **MySQL**, **MariaDB**, and **PostgreSQL** via JDBC + **HikariCP** connection pooling.
   - Built-in **SSH Tunneling** (`com.github.mwiede:jsch`) supporting Password and Private Key (Ed25519 / RSA-SHA2) authentication with automatic local port forwarding.
   - Encrypted local profile storage (`~/.dbclient/profiles.db`) using **AES-256-GCM** (`~/.dbclient/master.key`).
   - Per-connection **Visible Databases** filter (editable in connection settings or interactively from the sidebar).
-
 - **Cross-Connection Copy / Sync Wizard**
+
   - High-performance streaming transfer (`ResultSet` streaming + batched `PreparedStatement`) with low memory footprint.
   - Independent SSH tunnels for Source and Target connections.
   - Copy modes: **Structure & Data**, **Structure Only**, **Data Only**, and **Sync / Upsert Data** (`ON DUPLICATE KEY UPDATE` / `ON CONFLICT DO UPDATE`).
   - Optional **Drop target table if exists** and **Include Views & Triggers**.
   - Handles legacy MySQL zero-dates (`0000-00-00`), `NO_AUTO_VALUE_ON_ZERO`, `CREATE TABLE IF NOT EXISTS`, and excludes generated columns automatically.
   - Real-time progress bar, rows/sec throughput, auto-scrolling selectable execution log, and instant cancellation with rollback.
-
 - **Desktop Workspace (JetBrains Jewel UI)**
+
   - Dark & Light theme toggle (`IntUiTheme`).
   - Resizable connection tree sidebar with instant search/filter.
   - Tabbed workspace with right-click context menu (*Close*, *Close Other Tabs*, *Close All Tabs*).
@@ -55,12 +56,14 @@ A native desktop database client built with **Kotlin**, **JetBrains Compose Mult
 ### Build Native Distribution (`.exe`)
 
 - **Portable app bundle (`HaroDB.exe` + bundled JRE):**
+
   ```powershell
   .\gradlew.bat createDistributable
   ```
-  Output: `build/compose/binaries/main/app/HaroDB/`
 
+  Output: `build/compose/binaries/main/app/HaroDB/`
 - **Windows installer (requires WiX Toolset):**
+
   ```powershell
   .\gradlew.bat packageExe
   ```
