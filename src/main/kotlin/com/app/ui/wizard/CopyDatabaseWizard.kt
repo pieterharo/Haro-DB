@@ -101,7 +101,8 @@ fun CopyDatabaseWizard(
         val p = sourceProfile ?: return@LaunchedEffect
         loadingSourceMeta = true
         runCatching {
-            DatabaseInspectorFactory.create(p, connectionManager).listDatabases()
+            val allDbs = DatabaseInspectorFactory.create(p, connectionManager).listDatabases()
+            applyProfileDbFilter(allDbs, p)
         }.onSuccess { dbs ->
             sourceDatabases = dbs
             sourceDatabase = p.defaultDatabase.takeIf { it in dbs } ?: dbs.firstOrNull().orEmpty()
@@ -130,7 +131,8 @@ fun CopyDatabaseWizard(
     LaunchedEffect(targetProfile?.id) {
         val p = targetProfile ?: return@LaunchedEffect
         runCatching {
-            DatabaseInspectorFactory.create(p, connectionManager).listDatabases()
+            val allDbs = DatabaseInspectorFactory.create(p, connectionManager).listDatabases()
+            applyProfileDbFilter(allDbs, p)
         }.onSuccess { dbs ->
             targetDatabases = dbs
             targetDatabase = p.defaultDatabase.takeIf { it in dbs } ?: dbs.firstOrNull().orEmpty()
@@ -374,10 +376,18 @@ fun CopyDatabaseWizard(
                     ) {
                         Text("Execution Log (${logs.size})", fontSize = 11.sp, color = AppColors.TextMuted)
                         if (logs.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = { clipboard.setText(AnnotatedString(logs.joinToString("\n"))) }
-                            ) {
-                                Text("Copy Log", fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { clipboard.setText(AnnotatedString(logs.joinToString("\n"))) }
+                                ) {
+                                    Text("Copy Log", fontSize = 10.sp)
+                                }
+                                OutlinedButton(
+                                    enabled = !isRunning,
+                                    onClick = { logs.clear() }
+                                ) {
+                                    Text("Clear Log", fontSize = 10.sp)
+                                }
                             }
                         }
                     }
@@ -458,6 +468,11 @@ fun CopyDatabaseWizard(
             }
         }
     }
+}
+
+private fun applyProfileDbFilter(dbs: List<String>, profile: ConnectionProfile): List<String> {
+    val allowed = profile.visibleDatabases.map { it.lowercase() }.toSet()
+    return if (allowed.isEmpty()) dbs else dbs.filter { it.lowercase() in allowed }
 }
 
 @Composable
