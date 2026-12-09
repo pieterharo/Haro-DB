@@ -4,12 +4,25 @@ import com.app.storage.ConnectionProfile
 import com.app.storage.SshAuthType
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.UserInfo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.net.ServerSocket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
 import java.sql.DriverManager
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
+
+data class HostKeyPromptRequest(
+    val host: String,
+    val port: Int,
+    val message: String,
+    val deferred: CompletableDeferred<Boolean>
+)
 
 data class ActiveTunnelInfo(
     val tunnelKey: String,
@@ -65,8 +78,21 @@ class ActiveTunnel(
  * Thread-safe SSH tunnel manager using com.github.mwiede:jsch (supporting Ed25519 & RSA-SHA2).
  * Tracks active tunnels by tunnelKey so UI tabs and background copy jobs can manage independent lifetimes.
  */
-class SshTunnelManager {
+class SshTunnelManager(
+    private val appDir: Path = Paths.get(System.getProperty("user.home"), ".dbclient")
+) {
     private val tunnels = ConcurrentHashMap<String, ActiveTunnel>()
+    private val knownHostsPath: Path = appDir.resolve("known_hosts")
+
+    @Volatile
+    var hostKeyPromptHandler: ((HostKeyPromptRequest) -> Unit)? = null
+
+    init {
+        Files.createDirectories(appDir)
+        if (!Files.exists(knownHostsPath)) {
+            Files.createFile(knownHostsPath)
+        }
+    }
 
     fun openTunnel(tunnelKey: String, profile: ConnectionProfile): ActiveTunnel {
         require(profile.useSshTunnel) { "Profile ${profile.name} does not have SSH tunnel enabled" }
@@ -78,6 +104,11 @@ class SshTunnelManager {
 
         val localPort = ServerSocket(0).use { it.localPort }
         val jsch = JSch()
+        Files.createDirectories(appDir)
+        if (!Files.exists(knownHostsPath)) {
+            Files.createFile(knownHostsPath)
+        }
+        jsch.setKnownHosts(knownHostsPath.toAbsolutePath().toString())
 
         if (profile.sshAuthType == SshAuthType.PRIVATE_KEY) {
             require(profile.sshPrivateKeyPath.isNotBlank()) { "SSH Private Key path is required" }
@@ -91,12 +122,25 @@ class SshTunnelManager {
         }
 
         val config = Properties().apply {
-            put("StrictHostKeyChecking", "no")
+            put("StrictHostKeyChecking", "ask")
             put("PreferredAuthentications", "publickey,keyboard-interactive,password")
             put("ServerAliveInterval", "30000")
             put("ServerAliveCountMax", "3")
         }
         session.setConfig(config)
+        session.userInfo = object : UserInfo {
+            override fun getPassphrase(): String? = profile.sshPassphrase.ifEmpty { null }
+            override fun getPassword(): String? = profile.sshPassword.ifEmpty { null }
+            override fun promptPassword(message: String?): Boolean = profile.sshAuthType == SshAuthType.PASSWORD
+            override fun promptPassphrase(message: String?): Boolean = profile.sshPassphrase.isNotEmpty()
+            override fun showMessage(message: String?) {}
+            override fun promptYesNo(message: String): Boolean {
+                val handler = hostKeyPromptHandler ?: return false
+                val deferred = CompletableDeferred<Boolean>()
+                handler(HostKeyPromptRequest(profile.sshHost, profile.sshPort, message, deferred))
+                return runBlocking { deferred.await() }
+            }
+        }
         session.connect(15_000)
 
         try {

@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -41,6 +43,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.app.db.ConnectionManager
 import com.app.db.DatabaseInspectorFactory
+import com.app.network.HostKeyPromptRequest
 import com.app.network.SshTunnelManager
 import com.app.storage.ConnectionProfile
 import com.app.storage.ProfileRepository
@@ -51,6 +54,7 @@ import com.app.ui.components.SidebarTree
 import com.app.ui.dialogs.ConnectionDialog
 import com.app.ui.theme.AppColors
 import com.app.ui.theme.HaroDbTheme
+import com.app.ui.theme.MonospaceFont
 import com.app.ui.wizard.CopyDatabaseWizard
 import com.app.ui.workspace.WorkspaceArea
 import com.app.ui.workspace.WorkspaceTab
@@ -85,6 +89,16 @@ fun App(
     var showConnectionDialog by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ConnectionProfile?>(null) }
     var showCopyWizard by remember { mutableStateOf(false) }
+    var pendingHostKeyPrompt by remember { mutableStateOf<HostKeyPromptRequest?>(null) }
+
+    DisposableEffect(sshTunnelManager) {
+        sshTunnelManager.hostKeyPromptHandler = { req ->
+            pendingHostKeyPrompt = req
+        }
+        onDispose {
+            sshTunnelManager.hostKeyPromptHandler = null
+        }
+    }
 
     fun connectProfile(profile: ConnectionProfile) {
         nodesByProfile[profile.id] = ConnectedDatabaseNode(loading = true)
@@ -401,6 +415,77 @@ fun App(
                     copyEngine = copyEngine,
                     onDismiss = { showCopyWizard = false }
                 )
+            }
+
+            pendingHostKeyPrompt?.let { prompt ->
+                androidx.compose.ui.window.Dialog(onDismissRequest = {
+                    prompt.deferred.complete(false)
+                    pendingHostKeyPrompt = null
+                }) {
+                    Surface(
+                        modifier = Modifier
+                            .width(520.dp)
+                            .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = AppColors.Surface
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "SSH Host Key Verification",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AppColors.Warning
+                            )
+                            Text(
+                                text = "Host: ${prompt.host}:${prompt.port}",
+                                fontSize = 12.sp,
+                                fontFamily = MonospaceFont,
+                                color = AppColors.TextPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(AppColors.Background, RoundedCornerShape(6.dp))
+                                    .border(1.dp, AppColors.Border, RoundedCornerShape(6.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = prompt.message,
+                                    fontSize = 12.sp,
+                                    fontFamily = MonospaceFont,
+                                    color = AppColors.TextSecondary
+                                )
+                            }
+                            Text(
+                                text = "If you trust this host, the fingerprint will be saved to ~/.dbclient/known_hosts.",
+                                fontSize = 11.sp,
+                                color = AppColors.TextMuted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(onClick = {
+                                    prompt.deferred.complete(false)
+                                    pendingHostKeyPrompt = null
+                                }) {
+                                    Text("Reject", fontSize = 12.sp)
+                                }
+                                Box(Modifier.width(8.dp))
+                                DefaultButton(onClick = {
+                                    prompt.deferred.complete(true)
+                                    pendingHostKeyPrompt = null
+                                }) {
+                                    Text("Trust & Save", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

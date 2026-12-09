@@ -85,6 +85,7 @@ fun CopyDatabaseWizard(
 
     var sourceTables by remember { mutableStateOf<List<TableInfo>>(emptyList()) }
     var tableFilter by remember { mutableStateOf("") }
+    var tableSort by remember { mutableStateOf(TableSortOption.NAME_ASC) }
     val selectedTables = remember { mutableStateMapOf<String, Boolean>() }
     var loadingSourceMeta by remember { mutableStateOf(false) }
 
@@ -141,9 +142,18 @@ fun CopyDatabaseWizard(
         }
     }
 
-    val filteredTables = remember(sourceTables, tableFilter) {
-        if (tableFilter.isBlank()) sourceTables
-        else sourceTables.filter { it.name.contains(tableFilter, ignoreCase = true) }
+    val sortedTables = remember(sourceTables, tableSort) {
+        when (tableSort) {
+            TableSortOption.NAME_ASC -> sourceTables.sortedBy { it.name.lowercase() }
+            TableSortOption.NAME_DESC -> sourceTables.sortedByDescending { it.name.lowercase() }
+            TableSortOption.SIZE_DESC -> sourceTables.sortedByDescending { it.sizeBytes }
+            TableSortOption.SIZE_ASC -> sourceTables.sortedBy { it.sizeBytes }
+            TableSortOption.ROWS_DESC -> sourceTables.sortedByDescending { it.rowCountEstimate }
+        }
+    }
+    val filteredTables = remember(sortedTables, tableFilter) {
+        if (tableFilter.isBlank()) sortedTables
+        else sortedTables.filter { it.name.contains(tableFilter, ignoreCase = true) }
     }
 
     Dialog(onDismissRequest = { if (!isRunning) onDismiss() }) {
@@ -239,12 +249,33 @@ fun CopyDatabaseWizard(
                             }
                         }
 
-                        TextField(
-                            value = tableFilter,
-                            onValueChange = { tableFilter = it },
-                            placeholder = { Text("Filter tables...", fontSize = 11.sp) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextField(
+                                value = tableFilter,
+                                onValueChange = { tableFilter = it },
+                                placeholder = { Text("Filter tables...", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Dropdown(
+                                enabled = !isRunning,
+                                menuContent = {
+                                    TableSortOption.entries.forEach { opt ->
+                                        selectableItem(
+                                            selected = opt == tableSort,
+                                            onClick = { tableSort = opt }
+                                        ) {
+                                            Text(opt.label, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Sort: ${tableSort.shortLabel}", fontSize = 11.sp)
+                            }
+                        }
 
                         LazyColumn(modifier = Modifier.weight(1f)) {
                             items(filteredTables, key = { it.name }) { tbl ->
@@ -269,7 +300,11 @@ fun CopyDatabaseWizard(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text("~${tbl.rowCountEstimate} rows", fontSize = 11.sp, color = AppColors.TextMuted)
+                                    Text(
+                                        text = "${formatBytes(tbl.sizeBytes)} • ~${tbl.rowCountEstimate} rows",
+                                        fontSize = 10.sp,
+                                        color = AppColors.TextMuted
+                                    )
                                 }
                             }
                         }
@@ -434,7 +469,7 @@ fun CopyDatabaseWizard(
                             onClick = {
                                 val src = sourceProfile ?: return@DefaultButton
                                 val tgt = targetProfile ?: return@DefaultButton
-                                val tables = sourceTables.map { it.name }.filter { selectedTables[it] == true }
+                                val tables = sortedTables.map { it.name }.filter { selectedTables[it] == true }
                                 logs.clear()
                                 val cfg = CopyConfig(
                                     sourceProfile = src,
@@ -467,6 +502,27 @@ fun CopyDatabaseWizard(
                 }
             }
         }
+    }
+}
+
+private enum class TableSortOption(val label: String, val shortLabel: String) {
+    NAME_ASC("Name (A → Z)", "A-Z"),
+    NAME_DESC("Name (Z → A)", "Z-A"),
+    SIZE_DESC("Size (Largest first)", "Size ↓"),
+    SIZE_ASC("Size (Smallest first)", "Size ↑"),
+    ROWS_DESC("Rows (Most first)", "Rows ↓")
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format("%.1f GB", bytes / gb)
+        bytes >= mb -> String.format("%.1f MB", bytes / mb)
+        bytes >= kb -> String.format("%.1f KB", bytes / kb)
+        else -> "$bytes B"
     }
 }
 
