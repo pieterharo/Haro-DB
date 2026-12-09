@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.app"
-version = "0.0.3"
+version = "0.0.4"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21
